@@ -25,21 +25,24 @@ pub fn create_session() -> DeltaSessionContext {
     DeltaSessionContext::default()
 }
 
-/// Create a [`SessionState`] with optional spill-to-disk configuration.
+/// Create a [`SessionState`] with optional spill-to-disk and parallelism configuration.
 ///
-/// When either parameter is `Some`, a [`FairSpillPool`] memory pool and a sized
-/// [`DiskManagerBuilder`] are wired into the runtime environment so that
-/// DataFusion can spill intermediate results to disk instead of running out of
-/// memory.
+/// When `max_spill_size` or `max_temp_directory_size` is `Some`, a [`FairSpillPool`]
+/// memory pool and a sized [`DiskManagerBuilder`] are wired into the runtime
+/// environment so that DataFusion can spill intermediate results to disk instead
+/// of running out of memory.
 ///
 /// # Arguments
 /// * `max_spill_size` – Maximum bytes kept in memory before spilling. `None` uses DataFusion's default (unbounded) pool.
 /// * `max_temp_directory_size` – Maximum disk space for temporary spill files. `None` uses DataFusion's default disk manager.
+/// * `target_partitions` – Number of partitions DataFusion uses for query execution. `None` uses DataFusion's default (number of CPU cores).
 pub fn create_session_state_with_spill_config(
     max_spill_size: Option<usize>,
     max_temp_directory_size: Option<u64>,
+    target_partitions: Option<usize>,
 ) -> SessionState {
-    if max_spill_size.is_none() && max_temp_directory_size.is_none() {
+    if max_spill_size.is_none() && max_temp_directory_size.is_none() && target_partitions.is_none()
+    {
         return DeltaSessionContext::new().state();
     }
 
@@ -51,7 +54,12 @@ pub fn create_session_state_with_spill_config(
         builder = builder.with_max_temp_directory_size(directory_size);
     }
 
-    DeltaSessionContext::with_runtime_env(builder.build()).state()
+    let mut config: SessionConfig = DeltaSessionConfig::default().into();
+    if let Some(partitions) = target_partitions {
+        config = config.with_target_partitions(partitions);
+    }
+
+    DeltaSessionContext::new_with_config_and_runtime(config, builder.build()).state()
 }
 
 pub(crate) trait DeltaSessionExt: DataFusionSession {
@@ -427,6 +435,12 @@ mod tests {
             table_uri: None,
             cdc: false,
         }
+    }
+
+    #[test]
+    fn spill_config_state_applies_target_partitions() {
+        let state = create_session_state_with_spill_config(None, None, Some(1));
+        assert_eq!(state.config().target_partitions(), 1);
     }
 
     #[test]

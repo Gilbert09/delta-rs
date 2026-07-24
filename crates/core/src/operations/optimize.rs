@@ -433,7 +433,7 @@ impl<'a> std::future::IntoFuture for OptimizeBuilder<'a> {
             let (session, _) = resolve_session_state(
                 this.session.as_deref(),
                 this.session_fallback_policy,
-                || create_session_state_with_spill_config(None, None),
+                || create_session_state_with_spill_config(None, None, None),
                 SessionResolveContext {
                     operation: "optimize",
                     table_uri: Some(this.log_store.root_url()),

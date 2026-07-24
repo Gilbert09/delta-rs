@@ -3546,3 +3546,75 @@ def test_merge_schema_evolution_with_nanosecond_timestamps(
 
         expected_array = pa.array([None, None, 123_456], pa.timestamp("us", tz="UTC"))
         assert pa.chunked_array(result.column("ts")).combine_chunks() == expected_array
+
+
+@pytest.mark.parametrize("streaming", (True, False))
+def test_merge_with_target_partitions(
+    tmp_path: pathlib.Path, sample_table: Table, streaming: bool
+):
+    write_deltalake(tmp_path, sample_table, mode="append")
+
+    dt = DeltaTable(tmp_path)
+
+    source_table = Table(
+        {
+            "id": Array(
+                ["4", "5", "6"],
+                ArrowField("id", type=DataType.string_view(), nullable=True),
+            ),
+            "price": Array(
+                [10, 100, 1000],
+                ArrowField("price", type=DataType.int64(), nullable=True),
+            ),
+            "sold": Array(
+                [10, 20, 30],
+                ArrowField("sold", type=DataType.int32(), nullable=True),
+            ),
+            "deleted": Array(
+                [False, False, False],
+                ArrowField("deleted", type=DataType.bool(), nullable=True),
+            ),
+        },
+    )
+
+    dt.merge(
+        source=source_table,
+        predicate="t.id = s.id",
+        source_alias="s",
+        target_alias="t",
+        streamed_exec=streaming,
+        max_spill_size=100 * 1024 * 1024,
+        target_partitions=1,
+    ).when_matched_update_all().when_not_matched_insert_all().execute()
+
+    expected = Table(
+        {
+            "id": Array(
+                ["1", "2", "3", "4", "5", "6"],
+                ArrowField("id", type=DataType.string_view(), nullable=True),
+            ),
+            "price": Array(
+                [0, 1, 2, 10, 100, 1000],
+                ArrowField("price", type=DataType.int64(), nullable=True),
+            ),
+            "sold": Array(
+                [0, 1, 2, 10, 20, 30],
+                ArrowField("sold", type=DataType.int32(), nullable=True),
+            ),
+            "deleted": Array(
+                [False] * 6,
+                ArrowField("deleted", type=DataType.bool(), nullable=True),
+            ),
+        },
+    )
+
+    result = (
+        QueryBuilder()
+        .register("tbl", dt)
+        .execute("select * from tbl order by id asc")
+        .read_all()
+    )
+    last_action = dt.history(1)[0]
+
+    assert last_action["operation"] == "MERGE"
+    assert result == expected
