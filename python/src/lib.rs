@@ -763,7 +763,6 @@ impl RawDeltaTable {
         max_concurrent_tasks = None,
         max_spill_size = None,
         max_temp_directory_size = None,
-        target_partitions = None,
         min_commit_interval = None,
         writer_properties=None,
         commit_properties=None,
@@ -778,7 +777,6 @@ impl RawDeltaTable {
         max_concurrent_tasks: Option<usize>,
         max_spill_size: Option<usize>,
         max_temp_directory_size: Option<u64>,
-        target_partitions: Option<usize>,
         min_commit_interval: Option<u64>,
         writer_properties: Option<PyWriterProperties>,
         commit_properties: Option<PyCommitProperties>,
@@ -790,14 +788,11 @@ impl RawDeltaTable {
                 .optimize()
                 .with_max_concurrent_tasks(max_concurrent_tasks.unwrap_or_else(num_cpus::get));
 
-            if max_spill_size.is_some()
-                || max_temp_directory_size.is_some()
-                || target_partitions.is_some()
-            {
+            if max_spill_size.is_some() || max_temp_directory_size.is_some() {
                 let session = create_session_state_with_spill_config(
                     max_spill_size,
                     max_temp_directory_size,
-                    target_partitions,
+                    None,
                 );
                 cmd = cmd.with_session_state(Arc::new(session));
             }
@@ -847,7 +842,6 @@ impl RawDeltaTable {
         max_concurrent_tasks = None,
         max_spill_size = None,
         max_temp_directory_size = None,
-        target_partitions = None,
         min_commit_interval = None,
         writer_properties=None,
         commit_properties=None,
@@ -862,7 +856,6 @@ impl RawDeltaTable {
         max_concurrent_tasks: Option<usize>,
         max_spill_size: Option<usize>,
         max_temp_directory_size: Option<u64>,
-        target_partitions: Option<usize>,
         min_commit_interval: Option<u64>,
         writer_properties: Option<PyWriterProperties>,
         commit_properties: Option<PyCommitProperties>,
@@ -876,14 +869,11 @@ impl RawDeltaTable {
                 .with_max_concurrent_tasks(max_concurrent_tasks.unwrap_or_else(num_cpus::get))
                 .with_type(OptimizeType::ZOrder(z_order_columns));
 
-            if max_spill_size.is_some()
-                || max_temp_directory_size.is_some()
-                || target_partitions.is_some()
-            {
+            if max_spill_size.is_some() || max_temp_directory_size.is_some() {
                 let session = create_session_state_with_spill_config(
                     max_spill_size,
                     max_temp_directory_size,
-                    target_partitions,
+                    None,
                 );
                 cmd = cmd.with_session_state(Arc::new(session));
             }
