@@ -444,6 +444,28 @@ mod tests {
     }
 
     #[test]
+    fn spill_config_state_without_overrides_keeps_default_parallelism() {
+        let default_partitions = create_session().state().config().target_partitions();
+
+        let state = create_session_state_with_spill_config(None, None, None);
+        assert_eq!(state.config().target_partitions(), default_partitions);
+
+        // Only setting a spill budget must not change the parallelism.
+        let state = create_session_state_with_spill_config(Some(1024 * 1024), None, None);
+        assert_eq!(state.config().target_partitions(), default_partitions);
+    }
+
+    #[test]
+    fn spill_config_state_keeps_delta_session_defaults() {
+        let state = create_session_state_with_spill_config(Some(1024 * 1024), Some(2048), Some(2));
+        let options = state.config().options();
+
+        assert_eq!(state.config().target_partitions(), 2);
+        assert!(!options.sql_parser.enable_ident_normalization);
+        assert!(options.execution.parquet.schema_force_view_types);
+    }
+
+    #[test]
     fn ensure_object_store_registered_is_idempotent() {
         let table = crate::DeltaTable::new_in_memory();
         let session = create_session().state();
